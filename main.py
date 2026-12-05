@@ -11,6 +11,7 @@ except ImportError:
 
 JST = timezone(timedelta(hours=9))
 DATA_FILE = "kinoko_data.json"
+
 def load_data():
     if os.path.exists(DATA_FILE):
         with open(DATA_FILE, "r", encoding="utf-8") as f:
@@ -26,6 +27,7 @@ def load_data():
 def save_data(data):
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
 def get_level(interaction: discord.Interaction) -> int:
     u, g = interaction.user, interaction.guild
     if not g:
@@ -48,6 +50,7 @@ def kinoko_rank(c: int) -> str:
     if c >= 30: return "💜 史詩キノコ(SR)"
     if c >= 10: return "💙 精良キノコ(R)"
     return "🍄 見習いキノコ(N)"
+
 class IntroModal(discord.ui.Modal, title="🍄 自己紹介の記入・編集"):
     uname = discord.ui.TextInput(label="ユーザー名", max_length=30)
     history = discord.ui.TextInput(label="キノコ伝説歴", max_length=30)
@@ -78,6 +81,30 @@ class IntroModal(discord.ui.Modal, title="🍄 自己紹介の記入・編集"):
         data.setdefault("intros", {})[uid] = {"ch_id": interaction.channel_id, "msg_id": msg.id}
         save_data(data)
         await interaction.response.send_message("✅ 自己紹介を投稿しました！", ephemeral=True)
+
+class IntroPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="✍️ 自己紹介を書く・編集", style=discord.ButtonStyle.success, custom_id="intro_write")
+    async def write_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(IntroModal())
+
+    @discord.ui.button(label="🗑️ 自分の自己紹介を取り消す", style=discord.ButtonStyle.danger, custom_id="intro_del")
+    async def del_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        data = load_data()
+        old = data.get("intros", {}).pop(str(interaction.user.id), None)
+        save_data(data)
+        if old:
+            try:
+                ch = interaction.guild.get_channel(old["ch_id"])
+                msg = await ch.fetch_message(old["msg_id"])
+                await msg.delete()
+            except Exception:
+                pass
+            return await interaction.response.send_message("🗑️ 自己紹介を取り消しました。", ephemeral=True)
+        await interaction.response.send_message("⚠️ 自己紹介が見つかりません。", ephemeral=True)
+
 class GuideModal(discord.ui.Modal, title="📖 キノコ伝説 AI攻略検索"):
     q = discord.ui.TextInput(label="知りたいことを入力", placeholder="例：レイドおすすめ職業", max_length=100)
 
@@ -138,6 +165,7 @@ class NoticeDelModal(discord.ui.Modal, title="🗑️ お知らせ削除"):
             await interaction.response.send_message("🗑️ 削除しました！", ephemeral=True)
         except Exception:
             await interaction.response.send_message("⚠️ メッセージが見つかりません。", ephemeral=True)
+
 
 class NoticePanelView(discord.ui.View):
     def __init__(self):
@@ -201,6 +229,7 @@ class JobView(discord.ui.View):
         for lb, rn, st in [("⚔️ 剣士", "剣士", discord.ButtonStyle.danger), ("🏹 弓使い", "弓使い", discord.ButtonStyle.success), ("🪄 魔導士", "魔導士", discord.ButtonStyle.primary)]:
             self.add_item(JobBtn(lb, rn, st))
 
+
 class KinokoBot(commands.Bot):
     def __init__(self):
         intents = discord.Intents.default()
@@ -243,6 +272,7 @@ async def on_message(msg: discord.Message):
         d.setdefault("msg_counts", {})[uid] = d["msg_counts"].get(uid, 0) + 1
         save_data(d)
     await bot.process_commands(msg)
+
 
 @bot.tree.command(name="status", description="自分の役職と菌族ステータスを確認します")
 async def status(interaction: discord.Interaction):
@@ -288,6 +318,8 @@ async def delete_category(interaction: discord.Interaction, category: discord.Ca
     cname = category.name
     await category.delete()
     await interaction.response.send_message(f"🗑️ カテゴリー **{cname}** を削除しました！", ephemeral=True)
+
+
 @bot.tree.command(name="timeout", description="【管理人以上】メンバーをタイムアウト")
 async def timeout_cmd(interaction: discord.Interaction, member: discord.Member, minutes: int, reason: str = "ルール違反"):
     if get_level(interaction) < 3: return await interaction.response.send_message("⛔ 権限不足", ephemeral=True)
@@ -312,6 +344,7 @@ async def unban_cmd(interaction: discord.Interaction, user_id: str):
     user = await bot.fetch_user(int(user_id))
     await interaction.guild.unban(user)
     await interaction.response.send_message(f"🕊️ **{user.name}** のBANを解除しました！")
+
 
 @bot.tree.command(name="set_perm_role", description="【オーナー】モデと管理人のロールを設定")
 async def set_perm_role(interaction: discord.Interaction, mod_role: discord.Role, admin_role: discord.Role):
@@ -352,7 +385,6 @@ async def role_panel(interaction: discord.Interaction):
     if get_level(interaction) < 4: return await interaction.response.send_message("⛔ オーナー専用", ephemeral=True)
     embed = discord.Embed(title="🍄 職業ロール選択パネル", description="ボタンを押すとロールが付与・解除されます。", color=0x32CD32)
     await interaction.response.send_message(embed=embed, view=JobView())
-
 
 @bot.tree.command(name="code_panel", description="【オーナー】交換コードパネルを設置")
 async def code_panel(interaction: discord.Interaction):
